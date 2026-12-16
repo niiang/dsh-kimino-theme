@@ -48,7 +48,7 @@ It is a standard dsh plugin package: one `dsh plugin` command installs it into a
 | Branding | DSH default | Movie logo (expanded + collapsed marks) |
 | Composer | Default styling | Navy glass card, themed placeholders |
 | Scrollbars | Default | Global blue-glass thin scrollbars |
-| Message list bottom | Hard edge | 40px gradient fade-out mask |
+| Message list bottom | Hard edge | 32px blur fade band above the composer (no fill, no color seam) |
 | Install | — | One `dsh plugin --profile web add ...` command |
 | Revert | — | Remove fully reverts the page |
 
@@ -73,7 +73,7 @@ The film icon in the composer toolbar opens the "Kimi no Na wa control center" p
 | Background veil | 0-100% | 0% |
 | Input-card blur | 0-20px | **0px** |
 
-"Reset" restores the default visuals. Stability guarantees: the background switches only after the first video frame decodes (load failures fall back to the static image); decoding pauses on hidden tabs; reduced-motion users stay static. A self-drawn back-to-bottom pill (anchored to the conversation column's right edge, appears when >120px from the bottom) pins every session to the latest messages on entry.
+"Reset" restores the default visuals. Stability guarantees: the background switches only after the first video frame decodes (load failures fall back to the static image); decoding pauses on hidden tabs; reduced-motion users stay static. Scroll restore and the back-to-bottom button use DSH's native behavior; the theme only re-skins the button.
 
 ### Wallpaper and logos
 
@@ -95,9 +95,15 @@ The composer card is redrawn as a navy glass capsule; placeholders swap automati
 | Chinese | `黄昏之时，我在这里等你。` | `君の名は。想构建怎样的世界？` |
 | English | `黄昏の時、私はここにいるよ。` | `君の名は。どんな世界を構築する？` |
 
-### Message scrolling and gradient mask
+### Message scrolling and the composer boundary
 
-The last 40px of the message list fades out smoothly with zero clipping on the composer; the "scroll to bottom" button works under the inner scroller.
+Messages scroll inside DSH's native `[data-conversation-scroll]` scrollport. A 32px blur band extends above the composer seat so incoming text loses legibility before it reaches the card; it adds no fill color, so there is no color seam. Scroll restore, auto-follow and back-to-bottom all use DSH's native behavior.
+
+### DSH 0.3 compatibility
+
+- Placeholder copy is now themed purely in CSS (keyed on the editor's stable `data-placeholder` attribute) instead of mutating the React-owned placeholder DOM, fixing the composer disappearing after sending a message;
+- Sidebar and hero logos register through the official slots (`sidebar.brand.mark` / `sidebar.brand.name` / `conversation.hero.brand.mark`);
+- Composer, scroll container, reasoning rows, user bubbles, session stats, deliverables, file search, document preview and activity rows now anchor on stable `data-*` attributes and structural anchors.
 
 ### Unified scrollbars
 
@@ -229,7 +235,7 @@ A: Static installs resolve assets package-relative, so this should not happen. I
 <details>
 <summary><strong>After a DSH upgrade some styling broke?</strong></summary>
 
-A: A few selectors rely on build-time hash class names (`.Md3f7G_*`, `.wSkVaW_*`, `.hHd-Xa_*` — message scrolling, sidebar brand, composer highlights); hashes may shift when the DSH frontend upgrades. The token layer and most styles (keyed on stable data attributes) are unaffected; affected selectors need updating against the new class names. Issues with screenshots are welcome.
+A: The theme prefers stable `data-*` attributes, official slots and semantic class suffixes, but major DSH frontend upgrades can still change the DOM structure and temporarily break some styles. The token layer and base glass styling are usually unaffected; affected selectors need updating against the new DOM. Issues with screenshots are welcome.
 
 </details>
 
@@ -249,8 +255,8 @@ A: Token layers stack, but visuals will fight each other. Enable only one theme 
 
 ## Known limitations
 
-- The glass, scrollbar and gradient-mask effects are tuned for Chromium engines (Edge / Chrome); Firefox renders some of them inconsistently — Edge or Chrome recommended.
-- Selectors for the message-scroll rework, sidebar logo swap, and composer highlights depend on DSH frontend build-time hash class names; major DSH upgrades may require a theme update (see FAQ).
+- The glass, scrollbar and blur-band effects are tuned for Chromium engines (Edge / Chrome); Firefox renders some of them inconsistently — Edge or Chrome recommended.
+- Selectors for the composer, scroll container, sidebar brand, session stats and related surfaces anchor on DSH 0.3's stable `data-*` attributes, official slots and structural anchors; DOM changes in major DSH upgrades may require a theme update (see FAQ).
 - The theme enforces one dark-glass visual across light and dark modes; there is no separate light variant (see FAQ).
 - Wallpaper and logo routes cache for one hour; hard-refresh after replacing assets.
 

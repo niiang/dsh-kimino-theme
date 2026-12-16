@@ -1,9 +1,9 @@
-/* kimino skin — L3 free-selector patches.
- * Glass surfaces on hash-classed components, logo swap, scrollbars, and the
- * message-list bottom fade. Fragility is the skin author's own (per contract):
- * the .Md3f7G_/.wSkVaW_/.hHd-Xa_/.FJxK0a_ prefixes are build-time hashes and
- * may shift on DSH frontend upgrades. All selectors get scoped under
- * html[data-dsh-skin="kimino"] by the loader's safety pipeline. */
+/* kimino skin — L3 free-selector patches (DSH 0.3).
+ * Glass surfaces anchored on stable data attributes / official slot wrappers,
+ * logo swap, scrollbars, and the composer blur fade band. A couple of
+ * long-lived semantic fallbacks remain (.pI_x6G_centerCol / .ovHEHG_panel);
+ * all selectors get scoped under html[data-dsh-skin="kimino"] by the
+ * loader's safety pipeline. */
 
 /* ── Conversation flow: frosted glass panel ───────────────────────── */
 [data-chat-flow] {
@@ -16,83 +16,89 @@
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
 }
 
-/* ── Message scroll rework + bottom gradient fade (active sessions) ──
- * Sinks the scroll viewport into the pure message container so the mask
- * never clips the composer. See hooks.mjs for the JS companions.
- * VERSION TOLERANCE: the layout-locking rules are guarded with
- * :has(.Md3f7G_scroll) — the rc.6-era message scroller. On DSH builds where
- * that hash class no longer exists (0.1.7+ scrolls natively inside
- * scrollBody), the guards fail to match, these rules self-retire, and native
- * scrolling stays fully functional. See issue #5. */
-.wSkVaW_root[data-phase="active"] .wSkVaW_scrollBody:has(.Md3f7G_scroll) {
-  overflow: hidden !important;
-}
-.wSkVaW_root[data-phase="active"] .wSkVaW_scrollBody:has(.Md3f7G_scroll) > [data-slot="conversation.session"] {
-  flex: 1 1 0 !important;
-  min-height: 0 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  overflow: hidden !important;
-}
-.wSkVaW_root[data-phase="active"] .wSkVaW_scrollBody:has(.Md3f7G_scroll) .wSkVaW_viewArea {
-  flex: 1 1 0 !important;
-  min-height: 0 !important;
-}
-.wSkVaW_root[data-phase="active"] .Md3f7G_root {
-  flex: 1 1 0 !important;
-  min-height: 0 !important;
-  height: auto !important;
-}
-.wSkVaW_root[data-phase="active"] .Md3f7G_scroll {
-  flex: 1 1 0 !important;
-  min-height: 0 !important;
-  overflow-y: auto !important;
-  padding-bottom: 24px !important;
-  --dsh-composer-height: 28px !important;
-  -webkit-mask-image: linear-gradient(to bottom, black 0%, black calc(100% - 40px), transparent 100%) !important;
-  mask-image: linear-gradient(to bottom, black 0%, black calc(100% - 40px), transparent 100%) !important;
+/* ── Message / composer boundary (DSH 0.3) ─────────────────────────────
+ * [data-conversation-scroll] (scrollBody) is the real scrollport and
+ * [data-composer-seat] is its sticky child; ChatView's inner .scroll is
+ * overflow-y: visible inside it. The transparent --dsw-alias-bg-base kills
+ * the native seat fade, so blur a 32px strip above the seat in the active
+ * phase only: no fill, no seam, and transcript loses legibility before it
+ * reaches the composer. Do not override seat position (overlay views make
+ * it absolute) or hero centering. */
+[data-conversation-content][data-content-phase="active"] [data-conversation-scroll] > [data-composer-seat]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -32px;
+  height: 32px;
+  pointer-events: none;
+  backdrop-filter: blur(7px) saturate(120%);
+  -webkit-backdrop-filter: blur(7px) saturate(120%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, black 100%);
 }
 
-/* ── 0.1.7+ layout: sink the viewport into viewArea ─────────────────
- * The new DSH scrolls natively inside scrollBody with a sticky composer
- * seat as its last child — masking scrollBody would clip the composer.
- * Instead: bound scrollBody, and make the session viewArea the scroller
- * (it sits INSIDE the session slot, a sibling of the composer seat), so
- * the bottom fade mask never touches the composer.
- * Guards: :not(:has(.Md3f7G_scroll)) = new layout only (the rc.6 block
- * above handles the old one; the two are mutually exclusive);
- * :not(:has([data-conversation-composer-overlay])) = plain mode only —
- * in native overlay mode the composer overlays the scrollport and the
- * native layout already keeps them separated. */
-.wSkVaW_root[data-phase="active"] .wSkVaW_scrollBody:not(:has(.Md3f7G_scroll)):not(:has([data-conversation-composer-overlay])) {
-  overflow: hidden !important;
-  display: flex !important;
-  flex-direction: column !important;
+/* ── Composer placeholder copy (DSH 0.3 contenteditable composer) ─────
+ * React owns the visible prompt text in [data-composer-placeholder]; never
+ * rewrite it from JS (React drops the composer on send). 0.3 mirrors the
+ * resolved prompt on the editor's [data-placeholder] attribute, so CSS hides
+ * the React text and paints the themed copy only for known default/hero
+ * prompts (zh + en, current + legacy keys). Plan mode, workspace picker,
+ * unavailable, steer-queue and other locales keep their own prompts. */
+/* Chinese wait line: default prompt (current + legacy) */
+[data-composer-card]:has([data-placeholder='发消息或创建任务, / 调用指令, @ 文件或对话']) [data-composer-placeholder],
+[data-composer-card]:has([data-placeholder='给智能体发消息']) [data-composer-placeholder] {
+  font-size: 0 !important;
 }
-.wSkVaW_root[data-phase="active"] .wSkVaW_scrollBody:not(:has(.Md3f7G_scroll)):not(:has([data-conversation-composer-overlay])) > [data-slot="conversation.session"] {
-  flex: 1 1 0 !important;
-  min-height: 0 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  overflow: hidden !important;
+[data-composer-card]:has([data-placeholder='发消息或创建任务, / 调用指令, @ 文件或对话']) [data-composer-placeholder]::after,
+[data-composer-card]:has([data-placeholder='给智能体发消息']) [data-composer-placeholder]::after {
+  content: '黄昏之时，我在这里等你。';
+  color: rgba(152, 182, 252, 0.62) !important;
+  font-size: var(--dsh-content-font-size, 14px) !important;
 }
-.wSkVaW_root[data-phase="active"] .wSkVaW_scrollBody:not(:has(.Md3f7G_scroll)):not(:has([data-conversation-composer-overlay])) .wSkVaW_viewArea {
-  flex: 1 1 0 !important;
-  min-height: 0 !important;
-  overflow-y: auto !important;
-  padding-bottom: 24px !important;
-  -webkit-mask-image: linear-gradient(to bottom, black 0%, black calc(100% - 40px), transparent 100%) !important;
-  mask-image: linear-gradient(to bottom, black 0%, black calc(100% - 40px), transparent 100%) !important;
+/* Japanese wait line: English default prompt (current + legacy) */
+[data-composer-card]:has([data-placeholder='Message or run a task, / commands, @ files or sessions']) [data-composer-placeholder],
+[data-composer-card]:has([data-placeholder='Message the agent']) [data-composer-placeholder] {
+  font-size: 0 !important;
+}
+[data-composer-card]:has([data-placeholder='Message or run a task, / commands, @ files or sessions']) [data-composer-placeholder]::after,
+[data-composer-card]:has([data-placeholder='Message the agent']) [data-composer-placeholder]::after {
+  content: '黄昏の時、私はここにいるよ。';
+  color: rgba(152, 182, 252, 0.62) !important;
+  font-size: var(--dsh-content-font-size, 14px) !important;
+}
+/* Hero prompt (zh + legacy, including legacy en) */
+[data-composer-card]:has([data-placeholder='描述你想要构建的内容, / 调用指令, @ 文件或对话']) [data-composer-placeholder],
+[data-composer-card]:has([data-placeholder='描述你想要构建的内容']) [data-composer-placeholder],
+[data-composer-card]:has([data-placeholder='Describe what you want to build']) [data-composer-placeholder] {
+  font-size: 0 !important;
+}
+[data-composer-card]:has([data-placeholder='描述你想要构建的内容, / 调用指令, @ 文件或对话']) [data-composer-placeholder]::after,
+[data-composer-card]:has([data-placeholder='描述你想要构建的内容']) [data-composer-placeholder]::after,
+[data-composer-card]:has([data-placeholder='Describe what you want to build']) [data-composer-placeholder]::after {
+  content: '君の名は。想构建怎样的世界？';
+  color: rgba(152, 182, 252, 0.62) !important;
+  font-size: var(--dsh-content-font-size, 14px) !important;
+}
+/* Japanese hero line: English hero prompt */
+[data-composer-card]:has([data-placeholder='Describe what you want to build, / commands, @ files or sessions']) [data-composer-placeholder] {
+  font-size: 0 !important;
+}
+[data-composer-card]:has([data-placeholder='Describe what you want to build, / commands, @ files or sessions']) [data-composer-placeholder]::after {
+  content: '君の名は。どんな世界を構築する？';
+  color: rgba(152, 182, 252, 0.62) !important;
+  font-size: var(--dsh-content-font-size, 14px) !important;
 }
 
-/* ── Session stats bar: centered slim glass pill ───────────────────── */
-[data-composer-seat] .FJxK0a_root {
-  width: fit-content !important;
-  max-width: 100% !important;
-  margin: 4px auto 0 !important;
-  padding: 3px 14px !important;
-  text-align: center !important;
+/* ── Session stats pills: centered slim glass capsules (DSH 0.3) ────── */
+[data-composer-dock] [data-composer-stat] > [class*="pill"],
+[data-composer-dock] [data-composer-stat] button[class*="pill"] {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 2px 12px !important;
   font-size: 11px !important;
+  line-height: 18px !important;
   color: rgba(165, 180, 252, 0.92) !important;
   background: rgba(10, 14, 26, 0.55) !important;
   border: 1px solid rgba(147, 197, 253, 0.18) !important;
@@ -100,7 +106,12 @@
   backdrop-filter: blur(10px) saturate(130%) !important;
   -webkit-backdrop-filter: blur(10px) saturate(130%) !important;
 }
-[data-composer-seat] .FJxK0a_sep {
+[data-composer-dock] [data-composer-stat] > [class*="pill"]:hover,
+[data-composer-dock] [data-composer-stat] button[class*="pill"]:hover {
+  color: #DBEAFE !important;
+  background: rgba(15, 23, 42, 0.7) !important;
+}
+[data-composer-dock] [data-composer-stat] [class*="sep"] {
   color: rgba(147, 197, 253, 0.42) !important;
   margin: 0 6px !important;
 }
@@ -119,46 +130,6 @@
   -webkit-text-fill-color: rgba(152, 182, 252, 0.62) !important;
   opacity: 1 !important;
 }
-[data-composer-card] textarea {
-  color: transparent !important;
-  -webkit-text-fill-color: transparent !important;
-  caret-color: #f1f5f9 !important;
-  text-shadow: none !important;
-  -webkit-text-stroke: 0 !important;
-}
-[data-composer-card] [data-input-backdrop] {
-  color: #ffffff !important;
-}
-[data-composer-card] [data-input-backdrop] * {
-  text-shadow: none !important;
-  -webkit-text-stroke: 0 !important;
-}
-[data-composer-card] .uV2eYG_hlToken {
-  color: #ffffff !important;
-  background: transparent !important;
-}
-[data-composer-card] .uV2eYG_hint {
-  color: rgba(255, 255, 255, 0.45) !important;
-}
-[data-composer-card] .uV2eYG_scroll {
-  scrollbar-width: none !important;
-}
-[data-composer-card] .uV2eYG_scroll::-webkit-scrollbar {
-  display: none !important;
-  width: 0 !important;
-  height: 0 !important;
-}
-[data-composer-card] textarea,
-[data-composer-card] .uV2eYG_input,
-[data-composer-card] .uV2eYG_mirror,
-[data-composer-card] .uV2eYG_backdrop,
-[data-composer-card] [data-input-backdrop],
-[data-composer-card] [data-input-backdrop] *,
-[data-composer-card] [data-input-mirror] {
-  font-weight: 500 !important;
-  letter-spacing: 0 !important;
-  font-variant-ligatures: none !important;
-}
 [data-composer-card] button {
   background: rgba(255, 255, 255, 0.12) !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
@@ -167,17 +138,28 @@
 [data-composer-card] button:hover {
   background: rgba(255, 255, 255, 0.2) !important;
 }
-[data-composer-card] [data-input-mirror] {
-  visibility: hidden !important;
+/* DSH 0.3 DraftEditor types directly in a contenteditable div
+ * ([data-composer-input]); keep the typed text visible and the draft
+ * scrollport scrollbar-free. */
+[data-composer-card] [data-composer-input] {
+  color: #F8FAFC !important;
+  caret-color: #f1f5f9 !important;
+  text-shadow: none !important;
+  -webkit-text-stroke: 0 !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  font-variant-ligatures: none !important;
 }
-[data-composer-seat] > * {
-  background: rgba(37, 58, 125, 0.85) !important;
-  backdrop-filter: blur(20px) saturate(130%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(130%) !important;
-  border: 1px solid rgba(147, 197, 253, 0.5) !important;
-  border-radius: 20px !important;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35) !important;
-  z-index: 100 !important;
+[data-composer-card] [data-composer-input] p:last-child::after {
+  color: rgba(255, 255, 255, 0.45) !important;
+}
+[data-composer-card] [data-input-scroll] {
+  scrollbar-width: none !important;
+}
+[data-composer-card] [data-input-scroll]::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 
 /* ── Popovers / menus: navy glass ─────────────────────────────────── */
@@ -211,77 +193,64 @@ div[role="menu"] > div {
   color: #ffffff !important;
 }
 
-/* ── Hero: centered movie logo instead of default headline ──────────
- * Assets are referenced relatively — they resolve against the skin's own
- * CSS route and pass the loader's URL whitelist. Works with or without
- * hooks (manual installs have hooks refused by the provenance gate). */
-[data-phase="hero"] .pXSMma_fish,
-[data-phase="hero"] .pXSMma_headlineText, [data-phase="hero"] .pXSMma_titleGroup,
-[data-phase="hero"] .pXSMma_previewBadge {
-  display: none !important;
-}
-[data-phase="hero"] .pXSMma_headline {
+/* ── Hero: centered movie logo instead of default headline ─────────────
+ * Anchored on the official conversation.hero.brand.mark slot wrapper and
+ * the hero content phase (no build hashes). Assets are referenced
+ * relatively — they resolve against the skin's own CSS route and pass the
+ * loader's URL whitelist. Works with or without hooks (manual installs have
+ * hooks refused by the provenance gate). */
+[data-conversation-content][data-content-phase="hero"] div:has(> span > [data-slot="conversation.hero.brand.mark"]) {
   display: block !important;
+  width: 100% !important;
   text-align: center !important;
 }
-[data-phase="hero"] .pXSMma_headline::before {
-  content: '' !important;
+[data-conversation-content][data-content-phase="hero"] div:has(> span > [data-slot="conversation.hero.brand.mark"]) > span:not(:has([data-slot="conversation.hero.brand.mark"])) {
+  display: none !important;
+}
+[data-slot="conversation.hero.brand.mark"] {
   display: inline-block !important;
   width: min(480px, 82vw) !important;
-  aspect-ratio: 2500 / 630 !important; height: auto !important;
+  aspect-ratio: 2500 / 630 !important;
+  height: auto !important;
   background-image: url('assets/logo-blue.svg') !important;
   background-size: contain !important;
   background-repeat: no-repeat !important;
   background-position: center !important;
   filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35));
+  vertical-align: middle;
+}
+[data-slot="conversation.hero.brand.mark"] > * {
+  display: none !important;
 }
 
-/* ── Sidebar brand: movie logo (expanded + collapsed rail) ────────── */
-.hHd-Xa_brand {
+/* ── Sidebar brand: movie logo (expanded + collapsed rail) ──────────────
+ * Expanded renders sidebar.brand.name (hidden here) next to the mark slot:
+ * the mark slot draws the wide movie logo. Collapsed renders only
+ * sidebar.brand.mark, which keeps the square letter mark. */
+[data-slot="sidebar.brand.name"] {
+  display: none !important;
+}
+[data-slot="sidebar.brand.mark"] {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  position: relative !important;
-}
-.hHd-Xa_brand svg {
-  display: none !important;
-}
-.hHd-Xa_brand::before {
-  content: '' !important;
-  display: inline-block !important;
-  width: 144px !important;
-  height: 36px !important;
-  background-image: url('assets/logo-blue.svg') !important;
-  background-size: contain !important;
-  background-repeat: no-repeat !important;
-  background-position: center center !important;
   flex: none !important;
-  transform: translateX(10px) !important;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
-}
-.hHd-Xa_brand::after {
-  display: none !important;
-}
-.hHd-Xa_collapsed .hHd-Xa_toggle {
-  position: relative !important;
-}
-/* Hide everything inside the collapsed rail toggle (the whale FishLogo, the
- * hover panel icon, anything future) regardless of hash class names; our
- * ::before letter mark below is the single visual. */
-.hHd-Xa_collapsed .hHd-Xa_toggle > * {
-  display: none !important;
-}
-.hHd-Xa_collapsed .hHd-Xa_toggle::before {
-  content: '' !important;
-  display: block !important;
   width: 24px !important;
   height: 24px !important;
-  flex: none !important;
   background-image: url('assets/logo-letter.svg') !important;
   background-size: contain !important;
   background-repeat: no-repeat !important;
   background-position: center !important;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
+}
+[data-slot="sidebar.brand.mark"] > * {
+  display: none !important;
+}
+body:has([data-slot="sidebar.brand.name"]) [data-slot="sidebar.brand.mark"] {
+  width: 144px !important;
+  height: 36px !important;
+  justify-content: flex-start !important;
+  background-image: url('assets/logo-blue.svg') !important;
 }
 
 /* ── Unified glass scrollbars ─────────────────────────────────────── */
@@ -338,35 +307,36 @@ div[role="menu"] > div {
   --kg-sel-color: #0B1220;
 }
 
-/* ── 2 · think / reasoning row (0.1.7 lcKema_) ─────────────────────── */
-.lcKema_root {
+/* ── 2 · think / reasoning row (stable data-variant anchor) ─────────── */
+[data-variant="think"] {
   background: var(--kg-think-bg) !important;
   border: 1px solid var(--kg-think-border) !important;
   border-radius: 12px !important;
   transition: background 0.2s ease !important;
 }
-.lcKema_root:hover {
+[data-variant="think"]:hover {
   background: var(--kg-think-bg) !important;
   filter: brightness(1.06) !important;
 }
-.lcKema_title {
+[data-variant="think"] [class*="title"] {
   color: #93C5FD !important;
   font-weight: 700 !important;
 }
-.lcKema_summary, .lcKema_summaryText {
+[data-variant="think"] [class*="summary"] {
   color: #BFDBFE !important;
   opacity: 1 !important;
 }
-.lcKema_thinkBody {
+[data-variant="think"] [class*="thinkBody"] {
   color: #DBEAFE !important;
   opacity: 1 !important;
 }
-.lcKema_chevron, .lcKema_leading {
+[data-variant="think"] [class*="chevron"],
+[data-variant="think"] [class*="leading"] {
   color: var(--kg-accent) !important;
 }
 
-/* ── 3 · scroll-to-bottom button (0.1.7 EvIC1a_toBottom) ───────────── */
-.EvIC1a_toBottom {
+/* ── 3 · native scroll-to-bottom button (ChatView) ─────────────────── */
+button[class*="toBottom"] {
   background: var(--kg-tb-bg) !important;
   border: 1px solid var(--kg-accent-border) !important;
   border-radius: 999px !important;
@@ -383,11 +353,6 @@ div[role="menu"] > div {
 }
 [data-composer-card]:focus-within {
   border-color: var(--kg-accent) !important;
-}
-[data-composer-seat] > * {
-  background: var(--kg-composer-bg) !important;
-  border-color: var(--kg-composer-border) !important;
-  box-shadow: inset 0 1px 0 var(--kg-hi), 0 10px 25px rgba(0, 0, 0, 0.25) !important;
 }
 [data-radix-popper-content-wrapper] > div,
 div[role="menu"],
@@ -412,7 +377,7 @@ div[class*="dropdown-menu"] {
 }
 
 /* ── 6 · user vs assistant bubbles ─────────────────────────────────── */
-.Sixlwa_userRow .Sixlwa_bubble {
+[data-message-bubble] {
   background: var(--kg-user-bubble-bg) !important;
   border: 1px solid var(--kg-user-bubble-border) !important;
 }
@@ -424,16 +389,18 @@ div[class*="dropdown-menu"] {
 }
 
 /* ── 8 · unified hover transitions ─────────────────────────────────── */
-button, [role="menuitem"], .hHd-Xa_iconButton, .hHd-Xa_trigger {
+button, [role="menuitem"] {
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease !important;
 }
 
-/* ── 9 · comet streak on the hero screen ───────────────────────────── */
-[data-phase="hero"] .pXSMma_body {
+/* ── 9 · comet streak on the hero screen ───────────────────────────────
+ * Hero body = the div right after the headline that owns the
+ * conversation.hero.brand.mark slot (structure-only, no build hashes). */
+[data-conversation-content][data-content-phase="hero"] div:has(> span > [data-slot="conversation.hero.brand.mark"]) + div {
   position: relative;
   overflow: hidden;
 }
-[data-phase="hero"] .pXSMma_body::after {
+[data-conversation-content][data-content-phase="hero"] div:has(> span > [data-slot="conversation.hero.brand.mark"]) + div::after {
   content: '';
   position: absolute;
   top: 8%;
@@ -448,7 +415,7 @@ button, [role="menuitem"], .hHd-Xa_iconButton, .hHd-Xa_trigger {
   animation: kimino-comet 11s ease-in 2.5s infinite;
   pointer-events: none;
 }
-[data-phase="hero"] .pXSMma_body::before {
+[data-conversation-content][data-content-phase="hero"] div:has(> span > [data-slot="conversation.hero.brand.mark"]) + div::before {
   content: '';
   position: absolute;
   top: 26%;
@@ -471,9 +438,9 @@ button, [role="menuitem"], .hHd-Xa_iconButton, .hHd-Xa_trigger {
 
 /* ── 11 · weak-GPU degrade: less translucency ──────────────────────── */
 @media (prefers-reduced-transparency: reduce) {
-  [data-composer-card], [data-composer-seat] > *,
+  [data-composer-card],
   [data-radix-popper-content-wrapper] > div, div[role="menu"],
-  .lcKema_root, .EvIC1a_toBottom {
+  [data-variant="think"], button[class*="toBottom"] {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
@@ -501,39 +468,30 @@ button, [role="menuitem"], .hHd-Xa_iconButton, .hHd-Xa_trigger {
   color: rgba(148, 163, 184, 0.85) !important;
 }
 
-.bhn1Oq_searchInput {
+[data-files-search] {
   color: #F8FAFC !important;
 }
 /* Document preview panel body: same glass treatment. */
-.Ku8BfW_body {
+[data-textpreview-content] {
   background: rgba(15, 23, 42, 0.88) !important;
   border-radius: 14px !important;
 }
 
-/* ── Right panel (files/preview host): opaque dark glass so the tree and
- * editor stay readable over the wallpaper. ── */
-.P3OORG_panel {
+/* ── Right panel (files/preview host): dark glass only while expanded. ── */
+[data-sidebar-right-open] {
   background: rgba(15, 23, 42, 0.94) !important;
   border: 1px solid rgba(147, 197, 253, 0.18) !important;
   border-radius: 14px !important;
   overflow: hidden !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 10px 30px rgba(0, 0, 0, 0.25) !important;
 }
-.nArs4W_editorTreePanel {
-  background: rgba(15, 23, 42, 0.55) !important;
-  border-radius: 10px !important;
-}
 
-/* ── Plugin manager page: dark glass base (page was fully transparent) ── */
-
-
-/* ── Main-area pages (plugins / schedule / settings …): dark glass base.
- * Only when the conversation view is NOT mounted — the chat screen keeps
- * its bright wallpaper. One rule covers every non-conversation page. ── */
-.pI_x6G_centerCol:not(:has(.wSkVaW_root)) {
+/* ── Main-area pages (plugins / schedule / settings …): dark glass base. ── */
+.pI_x6G_centerCol:not(:has([data-conversation-content])),
+[data-global-panel] {
   background: rgba(10, 16, 30, 0.86) !important;
 }
-/* Schedule (自动化任务) panel: same glass, belt-and-braces. */
+/* Schedule picker popover panel: same glass, belt-and-braces. */
 .ovHEHG_panel {
   background: rgba(15, 23, 42, 0.9) !important;
   border-radius: 14px !important;

@@ -27,6 +27,8 @@
 
 </div>
 
+> **Compatibility: supports the latest DSH `0.3.0-rc.3`** — fixes the composer disappearing after sending a message on DSH 0.3, and moves placeholder copy, brand logos, the scroll container and component styling onto stable `data-*` attributes, official slots and structural anchors; older DSH versions remain supported.
+
 > ### v68 update · Two variants, your pick + ten polish upgrades
 >
 > The skin form now ships as **two cards**: **kimino** (static cinematic wallpaper — clean and power-friendly) and **kimino-live** (1080p silent seamless-loop video wallpaper). Install either or both, try them on, switch anytime.
@@ -99,7 +101,7 @@ The composer card is redrawn as a navy glass capsule; placeholders swap automati
 
 Messages scroll inside DSH's native `[data-conversation-scroll]` scrollport. A 32px blur band extends above the composer seat so incoming text loses legibility before it reaches the card; it adds no fill color, so there is no color seam. Scroll restore, auto-follow and back-to-bottom all use DSH's native behavior.
 
-### DSH 0.3 compatibility
+### DSH 0.3 compatibility (including the latest 0.3.0-rc.3)
 
 - Placeholder copy is now themed purely in CSS (keyed on the editor's stable `data-placeholder` attribute) instead of mutating the React-owned placeholder DOM, fixing the composer disappearing after sending a message;
 - Sidebar and hero logos register through the official slots (`sidebar.brand.mark` / `sidebar.brand.name` / `conversation.hero.brand.mark`);
@@ -115,7 +117,7 @@ Global scrollbars adopt the blue-glass style across mainstream browsers.
 
 ### Requirements
 
-- DeepSeek Harness installed and `dsh web` working;
+- DeepSeek Harness installed and `dsh web` working (supports the latest `0.3.0-rc.3`, and remains compatible with `0.1.7+`);
 - pnpm available on the machine (`dsh plugin` uses it internally; the Node.js-bundled corepack can provide it).
 
 ### Install

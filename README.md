@@ -29,6 +29,8 @@
 ### 如果可以，我希望大家可以提交适用版本的PR，我会采纳，谢谢！
 </div>
 
+> **兼容性：已适配最新 DSH `0.3.0-rc.3`** — 修复 0.3 下发送消息后输入卡消失，并将占位文案、品牌 Logo、滚动容器与各组件样式迁移到稳定的 `data-*` 属性、官方 slot 与结构锚点；同时兼容旧版 DSH。
+
 > ### v68 大更新 · 双版本各取所需 + 十项质感进化
 >
 > 皮肤形态现在有**两张卡片**：**kimino**（静态电影壁纸，纯净省电）与 **kimino-live**（1080p 无声无缝循环视频壁纸）——同装同列，试穿互切，喜欢哪个用哪个。
@@ -101,7 +103,7 @@ dsh-kimino-theme 把 DSH Web GUI 变成新海诚《你的名字。》的模样�
 
 消息在 `[data-conversation-scroll]` 原生滚动容器内滚动；输入卡上沿向上伸出 32px 的模糊消隐带，让即将进入输入卡的文字失去可读性，且不加填充色，不会出现色差断层。滚动位置恢复、自动跟随与回到底部均使用 DSH 原生行为。
 
-### 适配 DSH 0.3
+### 适配 DSH 0.3（含最新 0.3.0-rc.3）
 
 - 占位文案改为纯 CSS 主题化（读取编辑器稳定的 `data-placeholder` 属性），不再改写 React 管理的占位符 DOM，修复发送一条消息后输入卡消失的问题；
 - 侧边栏与首页 Logo 改用官方 slot（`sidebar.brand.mark` / `sidebar.brand.name` / `conversation.hero.brand.mark`）；
@@ -117,7 +119,7 @@ dsh-kimino-theme 把 DSH Web GUI 变成新海诚《你的名字。》的模样�
 
 ### 系统要求
 
-- 已安装 DeepSeek Harness，`dsh web` 可正常启动；
+- 已安装 DeepSeek Harness，`dsh web` 可正常启动（已适配最新 `0.3.0-rc.3`，同时兼容 `0.1.7+` 旧版）；
 - 机器上有 pnpm（`dsh plugin` 内部使用；Node.js 自带的 corepack 可提供）。
 
 ### 安装

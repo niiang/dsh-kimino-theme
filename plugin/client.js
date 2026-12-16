@@ -18,42 +18,45 @@ return {
   apply(ctx) {
     const theme = ctx.get('theme');
     if (theme === undefined) return;
-    const patchPlaceholders = () => {
-      const replacements = {
-        '给智能体发消息': '黄昏之时，我在这里等你。',
-        'Message the agent': '黄昏の時、私はここにいるよ。',
-        '描述你想要构建的内容': '君の名は。想构建怎样的世界？',
-        'Describe what you want to build': '君の名は。どんな世界を構築する？',
-        // DSH 0.1.7+ generation
-        '发消息或创建任务, / 调用指令, @ 文件或对话': '黄昏之时，我在这里等你。',
-        'Message or run a task, / commands, @ files or sessions': '黄昏の時、私はここにいるよ。',
-        '描述你想要构建的内容, / 调用指令, @ 文件或对话': '君の名は。想构建怎样的世界？',
-        'Describe what you want to build, / commands, @ files or sessions': '君の名は。どんな世界を構築する？',
-      };
-      const walk = () => {
-        document.querySelectorAll('textarea, [data-placeholder], [data-composer-placeholder]').forEach((el) => {
-          // The visible composer placeholder is a div whose TEXT CONTENT is the
-          // string (0.1.7 DraftEditor); textarea/data-placeholder forms use attrs.
-          if (el.hasAttribute('data-composer-placeholder')) {
-            const text = el.textContent;
-            if (text && replacements[text] !== undefined && el.textContent !== replacements[text]) {
-              el.textContent = replacements[text];
-            }
-            return;
-          }
-          const attr = el.hasAttribute('data-placeholder') ? 'data-placeholder' : 'placeholder';
-          const current = el.getAttribute(attr);
-          if (current && replacements[current] !== undefined && el.getAttribute(attr) !== replacements[current]) {
-            el.setAttribute(attr, replacements[current]);
-          }
-        });
-      };
-      walk();
-      const observer = new MutationObserver(walk);
-      observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['placeholder', 'data-placeholder'] });
-      return () => observer.disconnect();
+    // [0.2.3 adaptation] Placeholder copy is handled purely in CSS (see the
+    // [data-composer-placeholder] rules in the stylesheet below), NOT by
+    // rewriting React-owned DOM -- that crashed the composer on send.
+    //
+    // Why not the `conversation.input.placeholder` slot: it only receives
+    // `sessionId`, so a single occupant cannot tell `placeholder.default`
+    // from `placeholder.hero` nor adapt to the active language, which the
+    // 0.1.7 key-table honoured. 0.2.3 puts the resolved text on the editor's
+    // `[data-placeholder]` attribute, so CSS can match the exact original
+    // string per scenario and language -- the same coverage as before, with
+    // zero DOM mutation.
+    // [0.2.3 adaptation] Sidebar brand mark via the official `sidebar.brand.mark`
+    // slot (replaces the .hHd-Xa_* hash-class logo swap).
+    const KiminoSidebarMark = ({ size }) => {
+      const img = document.createElement('img');
+      img.src = '/kimino-bg/logo-letter.svg';
+      img.alt = '';
+      img.width = size;
+      img.height = size;
+      img.style.cssText = 'display:block;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.3));';
+      return img;
     };
-    const disposePlaceholders = patchPlaceholders();
+    ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({
+      name: 'sidebar.brand.mark', id: 'kimino-theme', order: -10,
+    }, KiminoSidebarMark));
+    // [0.2.3 adaptation] Hero brand mark via the official
+    // `conversation.hero.brand.mark` slot (replaces .pXSMma_* hero logo CSS).
+    const KiminoHeroMark = ({ size }) => {
+      const img = document.createElement('img');
+      img.src = '/kimino-bg/logo-blue.svg';
+      img.alt = '君の名は。';
+      img.width = size;
+      img.height = size;
+      img.style.cssText = 'display:block;object-fit:contain;filter:drop-shadow(0 2px 6px rgba(0,0,0,0.35));';
+      return img;
+    };
+    ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({
+      name: 'conversation.hero.brand.mark', id: 'kimino-theme', order: -10,
+    }, KiminoHeroMark));
     const pair = (v) => ({ light: v, dark: v });
     const dispose = theme.overrideTokens('kimino-bg', {
       '--dsw-alias-bg-base': pair('rgba(5,8,20,0)'),
@@ -140,7 +143,6 @@ return {
       '--dsw-shadow-lv2': pair('0 8px 24px rgba(0,0,0,0.28)'),
     });
     ctx.effect(() => dispose);
-    ctx.effect(() => disposePlaceholders);
     document.documentElement.setAttribute('data-kimino-theme', 'on');
     ctx.effect(() => () => document.documentElement.removeAttribute('data-kimino-theme'));
     // Wheel isolation: while the composer textarea has focus, only the input
@@ -165,30 +167,9 @@ return {
     };
     document.addEventListener('wheel', composerWheel, { capture: true, passive: false });
     ctx.effect(() => () => document.removeEventListener('wheel', composerWheel, { capture: true }));
-    // ── 消息滚动重构配套（样式表内有完整注释）──────────────────────
-    // 1) 给纯消息滚动容器 .Md3f7G_scroll 补 data-conversation-scroll 标记：
-    //    组件 scrollerOf() 用 closest 查找该属性，从消息侧会先命中自身，
-    //    自动跟随 / 滚动位置恢复 / 回到底部 / 加载更早消息全部锚定内层
-    //    滚动器。React 重建节点时由 MutationObserver 补打标记。
-    const markChatScrollers = () => {
-      document.querySelectorAll('.Md3f7G_scroll:not([data-conversation-scroll])').forEach((el) => {
-        el.setAttribute('data-conversation-scroll', '');
-      });
-      // NOTE: no .wSkVaW_viewArea companion. The 0.1.7+ sinking CSS is
-      // active (fade mask kept deliberately — see the stylesheet note),
-      // and attach() caches its resolved scroller at mount time, before
-      // any observer can mark viewArea, so a post-hoc bridge loses the
-      // race and only adds noise. Measured and rolled back; do not re-add.
-    };
-    markChatScrollers();
-    const chatScrollerObserver = new MutationObserver(markChatScrollers);
-    chatScrollerObserver.observe(document.body, { subtree: true, childList: true });
-    ctx.effect(() => () => {
-      chatScrollerObserver.disconnect();
-      document.querySelectorAll('.Md3f7G_scroll[data-conversation-scroll]').forEach((el) => {
-        el.removeAttribute('data-conversation-scroll');
-      });
-    });
+    // [0.2.3 adaptation] markChatScrollers removed: 0.2.3 already marks its
+    // real scrollport with [data-conversation-scroll] natively — the 0.1.7
+    // bridge (retagging .Md3f7G_scroll by hash class) is obsolete.
     // 2) 输入卡非文本区（附件行 / 按钮等）滚轮：原生时代由外层 scrollBody
     //    承接，重构后补一条转发到内层消息滚动器，保持既有手感。文本区
     //    （[data-input-scroll]）仍由上面的 composerWheel 守卫全权处理。
@@ -217,8 +198,10 @@ return {
         }
         node = node.parentElement;
       }
-      const root = card.closest('.wSkVaW_root');
-      const real = root === null ? null : root.querySelector('.Md3f7G_scroll');
+      // [0.2.3 adaptation] resolve the message scroller through the stable
+      // conversation-content region instead of 0.1.7 hash classes.
+      const region = card.closest('[data-conversation-scroll]');
+      const real = region === null ? null : region.querySelector('[data-chat-flow]');
       if (!(real instanceof HTMLElement)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -226,21 +209,9 @@ return {
     };
     document.addEventListener('wheel', cardChromeWheel, { capture: true, passive: false });
     ctx.effect(() => () => document.removeEventListener('wheel', cardChromeWheel, { capture: true }));
-    // 3) 滚动事件接力：组件把 scroll 监听器锚定在挂载时解析到的容器上；
-    //    若会话先于插件激活挂载，监听器留在已退化为布局的外层 scrollBody，
-    //    内层滚动事件到不了它 → atBottom 恒真 → 「回到底部」按钮永不出现。
-    //    接力：捕获内层 .Md3f7G_scroll 的 scroll，在外层派发合成 scroll；
-    //    组件处理器运行时经 scrollerOf() 重新解析到内层，状态计算恢复正确。
-    //    （若监听器本就锚定内层，转发无人接收，无副作用、不成环。）
-    const relayChatScroll = (event) => {
-      const inner = event.target;
-      if (!(inner instanceof Element)) return;
-      if (!inner.classList.contains('Md3f7G_scroll')) return;
-      const outer = inner.closest('.wSkVaW_scrollBody');
-      if (outer instanceof HTMLElement) outer.dispatchEvent(new Event('scroll'));
-    };
-    document.addEventListener('scroll', relayChatScroll, true);
-    ctx.effect(() => () => document.removeEventListener('scroll', relayChatScroll, true));
+    // [0.2.3 adaptation] relayChatScroll removed: 0.2.3 mounts its scroll
+    // listeners on the real scrollport already; the 0.1.7 relay (inner
+    // .Md3f7G_scroll → outer .wSkVaW_scrollBody synthetic events) is void.
     // ── 控制中心 + 动态壁纸引擎 ─────────────────────────────────────
     // 技术移植自 @linxin666/dsh-client-ui-skin-center（Apache-2.0）：
     // body 级 fixed 图层（z-index:-2，垫在 body::before 模糊层之下）承载
@@ -468,17 +439,17 @@ return {
       applyLive(false);
     });
     // ── 自绘「回到底部」按钮 ─────────────────────────────────────────
-    // 视口下沉布局下，组件原生回底按钮依赖的 atBottom 状态锚定在已退化
-    // 为布局的 scrollBody 上而永不出现（保留渐变蒙版的已知代价之一）。
-    // 这里自绘一枚悬浮按钮：直接观测真实滚动器（.Md3f7G_scroll 或下沉的
-    // .wSkVaW_viewArea）的离底距离，点击平滑回底——不依赖组件任何内部状态。
+    // [0.2.3 adaptation] resolveScroller now resolves through stable
+    // attributes: the active conversation content region and its real
+    // message scrollport (ChatView root → first scroll child), replacing
+    // the 0.1.7 hash classes .wSkVaW_* / .Md3f7G_*.
     const resolveScroller = () => {
-      const root = document.querySelector('.wSkVaW_root[data-phase="active"]');
-      if (root === null) return null;
-      const inner = root.querySelector('.Md3f7G_scroll');
-      if (inner instanceof HTMLElement) return inner;
-      const view = root.querySelector('.wSkVaW_viewArea');
-      return view instanceof HTMLElement ? view : null;
+      const region = document.querySelector('[data-conversation-content][data-content-phase="active"]');
+      if (region === null) return null;
+      const chatRoot = region.querySelector('[data-chat-following-tail]');
+      if (chatRoot === null) return null;
+      const inner = chatRoot.querySelector(':scope > div');
+      return inner instanceof HTMLElement ? inner : null;
     };
     const ccToBottom = document.createElement('button');
     ccToBottom.type = 'button';
@@ -586,91 +557,51 @@ body[data-ds-dark-theme] [data-chat-flow] {
   box-shadow: 0 10px 30px rgba(0,0,0,0.3);
 }
 
-/* ── 消息滚动重构 + 底部渐变蒙版（active 会话）────────────────────
- * 结构事实：DSH 的滚动容器 [data-conversation-scroll]（scrollBody）同时包含
- * 消息区与 composerSeat（sticky 吸底），加在它或其祖先上的 mask 必然裁到
- * 输入框。因此把滚动视口【下沉】到纯消息容器 .Md3f7G_scroll：
- *   · composerSeat 是 .Md3f7G_scroll 的兄弟节点——结构上绝对隔离，
- *     mask 只作用于消息列与回到底部按钮，输入框零裁切；
- *   · 外层 scrollBody 退化为纯布局（overflow:hidden，flex 链撑满）；
- *   · slot → viewArea → root → scroll 逐层 flex:1 + min-height:0，
- *     使 .Md3f7G_scroll 成为有界滚动视口，mask 百分比基准 = 可视高度；
- *   · 渐变：最后 40px 平滑淡出至全透明；padding-bottom 24px 保证滚到底时
- *     消息文本全部停在渐变区上方完整显示（卡片自身底部内边距柔和溶解）。
- * JS 配套（apply 内 markChatScrollers）：给 .Md3f7G_scroll 补
- * data-conversation-scroll 属性，组件 scrollerOf() 的 closest 会先命中自身，
- * 自动跟随/位置恢复/回到底部/加载更早消息全部锚定内层滚动器。
- * hero / settling 阶段不生效，保持组件原生布局。 */
-.wSkVaW_root[data-phase="active"] .wSkVaW_scrollBody:has(.Md3f7G_scroll) {
-  overflow: hidden !important;
-}
-.wSkVaW_root[data-phase="active"] .wSkVaW_scrollBody:has(.Md3f7G_scroll) > [data-slot="conversation.session"] {
-  flex: 1 1 0 !important;
-  min-height: 0 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  overflow: hidden !important;
-}
-.wSkVaW_root[data-phase="active"] .wSkVaW_scrollBody:has(.Md3f7G_scroll) .wSkVaW_viewArea {
-  flex: 1 1 0 !important;
-  min-height: 0 !important;
-}
-.wSkVaW_root[data-phase="active"] .Md3f7G_root {
-  flex: 1 1 0 !important;
-  min-height: 0 !important;
-  height: auto !important;
-}
-.wSkVaW_root[data-phase="active"] .Md3f7G_scroll {
-  flex: 1 1 0 !important;
-  min-height: 0 !important;
-  overflow-y: auto !important;
-  padding-bottom: 24px !important;
-  /* 回到底部按钮抬出渐变区：内层视口已不含输入框，抵消原生 --dsh-composer-height 补偿 */
-  --dsh-composer-height: 28px !important;
-  -webkit-mask-image: linear-gradient(to bottom, black 0%, black calc(100% - 40px), transparent 100%) !important;
-  mask-image: linear-gradient(to bottom, black 0%, black calc(100% - 40px), transparent 100%) !important;
+/* ── 消息与输入卡的交接（active 会话）[0.2.3 adaptation] ──────────────
+ * 0.2.3 已原生提供 0.1.7 时期手工搭出的结构：scrollBody 是有界滚动容器，
+ * 消息列与 sticky composerSeat 天然隔离。因此原先的「滚动视口下沉」整套
+ * 布局改写（.wSkVaW_* / .Md3f7G_* 哈希类名）全部移除。
+ *
+ * 交接处的柔化改为挂在「席位自身」这条固定不动的层上（见下方席位规则）：
+ * 席位顶部向上伸出 32px 只做模糊、不填色，消息进入即失去可读性，
+ * 且没有任何填充色，不会产生可分辨的色差断层。 */
+[data-conversation-content][data-content-phase="active"] [data-chat-flow] {
+  padding-bottom: 16px !important;
 }
 
-/* 0.1.7+ layout: sink the viewport into viewArea so the bottom fade mask
- * never clips the sticky composer. KNOWN TRADE-OFF (kept deliberately,
- * 2026-10-20): on this build the official scrollBody is the scroller and
- * the component caches its resolved scrollport at mount time, so sinking
- * costs position restore / auto-follow / back-to-bottom (sessions reopen
- * at the top). The fade mask was judged worth it — retiring the sinking
- * was tried and rolled back the same night. Do NOT re-attempt a viewArea
- * marking bridge: it loses the mount-time race (see markChatScrollers).
- * Guards: :not(:has(.Md3f7G_scroll)) = new layout only (rc.6 block above
- * owns the old one); :not(:has([data-conversation-composer-overlay])) =
- * plain mode only. */
-.wSkVaW_root[data-phase="active"] .wSkVaW_scrollBody:not(:has(.Md3f7G_scroll)):not(:has([data-conversation-composer-overlay])) {
-  overflow: hidden !important;
-  display: flex !important;
-  flex-direction: column !important;
+/* ── 输入席位：透明 + 上沿柔和消隐带 [0.2.3 adaptation] ──────────────
+ * 结构事实（取自 dsh-client-ui-conversation 源码）：composerSeat 是
+ * [data-conversation-scroll] 的 DIRECT CHILD（与 Views 并列），不在
+ * [data-slot="conversation.session"] 内部，必须用子选择器直接命中。
+ *
+ * 为什么不用色带：席位是不动的 sticky 层，任何铺色都会与边界形成硬边
+ * （铺满 = 整块黑挡板；用 background-size 截断高度 = 一条分层线）。
+ * 改用「模糊消隐」：只对背景做 backdrop-filter，无任何填充色。 */
+[data-conversation-scroll] > [data-composer-seat] {
+  background: transparent !important;
+  position: sticky !important;
+  bottom: 0 !important;
 }
-.wSkVaW_root[data-phase="active"] .wSkVaW_scrollBody:not(:has(.Md3f7G_scroll)):not(:has([data-conversation-composer-overlay])) > [data-slot="conversation.session"] {
-  flex: 1 1 0 !important;
-  min-height: 0 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  overflow: hidden !important;
-}
-.wSkVaW_root[data-phase="active"] .wSkVaW_scrollBody:not(:has(.Md3f7G_scroll)):not(:has([data-conversation-composer-overlay])) .wSkVaW_viewArea {
-  flex: 1 1 0 !important;
-  min-height: 0 !important;
-  overflow-y: auto !important;
-  padding-bottom: 24px !important;
-  -webkit-mask-image: linear-gradient(to bottom, black 0%, black calc(100% - 40px), transparent 100%) !important;
-  mask-image: linear-gradient(to bottom, black 0%, black calc(100% - 40px), transparent 100%) !important;
+[data-conversation-scroll] > [data-composer-seat]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -32px;
+  height: 32px;
+  pointer-events: none;
+  backdrop-filter: blur(7px) saturate(120%);
+  -webkit-backdrop-filter: blur(7px) saturate(120%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, black 100%);
 }
 
-/* 会话统计栏：居中胶囊式轻毛玻璃。文字蓝紫，fit-content 胶囊宽度由内容
- * 决定（完整显示），暗色半透明底 + blur 把文字从壁纸中托出（解决“糊着”）；
- * 视觉克制：无阴影、细边框、小内边距。
- * 注意：.FJxK0a_ 为构建哈希前缀，升级 dsh-client-ui-conversation 后需同步。 */
-[data-composer-seat] .FJxK0a_root {
+/* 会话统计栏：居中胶囊式轻毛玻璃。[0.2.3 adaptation] 统计胶囊现为
+ * [data-composer-dock] 行内的 [data-composer-stat] 锚点（稳定属性，
+ * 替换旧 .FJxK0a_ 哈希前缀）。 */
+[data-composer-dock] [data-composer-stat] {
   width: fit-content !important;
   max-width: 100% !important;
-  margin: 4px auto 0 !important;
   padding: 3px 14px !important;
   text-align: center !important;
   font-size: 11px !important;
@@ -681,16 +612,22 @@ body[data-ds-dark-theme] [data-chat-flow] {
   backdrop-filter: blur(10px) saturate(130%) !important;
   -webkit-backdrop-filter: blur(10px) saturate(130%) !important;
 }
-[data-composer-seat] .FJxK0a_sep {
+[data-composer-dock] [aria-hidden="true"] {
   color: rgba(147, 197, 253, 0.42) !important;
   margin: 0 6px !important;
 }
 
 
+/* [0.2.3 adaptation / readability fix] 卡片底色与磨砂设置。
+ * 说明：--kimino-card-blur 默认 cardBlur = 0，JS 会把它显式写成 0px，
+ * 因此 CSS 的 var(..., 14px) 兜底不会生效（变量有值即跳过兜底）。
+ * 实测：把默认值改成 14 让模糊真正开启后，backdrop-filter 会使卡片产生
+ * 新的合成层，卡片边缘反而出现可见分层，所以默认值保持 0 不变，
+ * 遮挡改由「上沿模糊消隐带 + 底色」承担，二者不同时叠加。 */
 [data-composer-card] {
-  background: rgba(37, 58, 125, 0.85) !important;
-  backdrop-filter: blur(var(--kimino-card-blur, 0px)) saturate(130%) !important;
-  -webkit-backdrop-filter: blur(var(--kimino-card-blur, 0px)) saturate(130%) !important;
+  background: var(--kg-composer-bg) !important;
+  backdrop-filter: blur(var(--kimino-card-blur, 14px)) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(var(--kimino-card-blur, 14px)) saturate(140%) !important;
   border: 1px solid rgba(147, 197, 253, 0.45) !important;
   border-radius: 20px !important;
   box-shadow: none !important;
@@ -700,42 +637,61 @@ body[data-ds-dark-theme] [data-chat-flow] {
   -webkit-text-fill-color: rgba(152, 182, 252, 0.62) !important;
   opacity: 1 !important;
 }
-[data-composer-card] textarea {
+/* ── 占位文案替换 [0.2.3 adaptation] ──────────────────────────────────
+ * 0.1.7 时代由 patchPlaceholders() 遍历 DOM、按原文 key 替换 textContent /
+ * data-placeholder 属性，覆盖「默认会话」与「hero 空态首页」两种场景、
+ * 中英日三种语言共 8 条文案。该做法在 0.2.3 上会破坏 React 协调并卸载
+ * composer（发送消息即输入框消失），必须移除。
+ *
+ * 0.2.3 把解析后的文案同时写在编辑器的 [data-placeholder] 属性上，因此改
+ * 用纯 CSS：隐藏 React 渲染的文本节点，再用 ::after 输出 kimino 文案；
+ * 场景（默认 / hero）与语言各用一条 :has() / [data-placeholder=...] 规则
+ * 命中，覆盖范围与 0.1.7 的 key 表完全一致，且零 DOM 写入。
+ * 注意：::after 只输出装饰性文字，占位符本身是 aria-hidden，
+ * aria-label 仍取 DSH 原文案，无障碍语义不受影响。 */
+[data-composer-card] [data-composer-placeholder] {
+  font-size: 0 !important;      /* 压掉原文本，保留 ::after 可读字号 */
   color: transparent !important;
-  -webkit-text-fill-color: transparent !important;
+}
+[data-composer-card] [data-composer-placeholder]::after {
+  font-size: 14px !important;
+  color: rgba(152, 182, 252, 0.62) !important;
+  -webkit-text-fill-color: rgba(152, 182, 252, 0.62) !important;
+  content: '黄昏之时，我在这里等你。';
+}
+/* 默认（进行中的会话）—— 中文 / 英文 / 日文 */
+[data-composer-card]:has([data-placeholder='发消息或创建任务, / 调用指令, @ 文件或对话']) [data-composer-placeholder]::after {
+  content: '黄昏之时，我在这里等你。';
+}
+[data-composer-card]:has([data-placeholder='Message or run a task, / commands, @ files or sessions']) [data-composer-placeholder]::after {
+  content: '黄昏の時、私はここにいるよ。';
+}
+/* hero（空态首页）—— 中文 / 英文 / 日文 */
+[data-composer-card]:has([data-placeholder='描述你想要构建的内容, / 调用指令, @ 文件或对话']) [data-composer-placeholder]::after {
+  content: '君の名は。想构建怎样的世界？';
+}
+[data-composer-card]:has([data-placeholder='Describe what you want to build, / commands, @ files or sessions']) [data-composer-placeholder]::after {
+  content: '君の名は。どんな世界を構築する？';
+}
+/* 0.1.7 及更早的正文案（部分 locale 仍可能命中，保持向后兼容） */
+[data-composer-card]:has([data-placeholder='给智能体发消息']) [data-composer-placeholder]::after {
+  content: '黄昏之时，我在这里等你。';
+}
+[data-composer-card]:has([data-placeholder='Message the agent']) [data-composer-placeholder]::after {
+  content: '黄昏の時、私はここにいるよ。';
+}
+[data-composer-card]:has([data-placeholder='描述你想要构建的内容']) [data-composer-placeholder]::after {
+  content: '君の名は。想构建怎样的世界？';
+}
+[data-composer-card]:has([data-placeholder='Describe what you want to build']) [data-composer-placeholder]::after {
+  content: '君の名は。どんな世界を構築する？';
+}
+/* [0.2.3 adaptation] The old InputBar internals block (transparent textarea
+ * + backdrop mirror) was replaced: 0.2.3's DraftEditor renders text directly
+ * in the contenteditable [data-composer-input]; typed text must stay visible.
+ * The draft area keeps the kimino typography; hint rows keep the dimmed ink. */
+[data-composer-card] [data-composer-input] {
   caret-color: #f1f5f9 !important;
-  text-shadow: none !important;
-  -webkit-text-stroke: 0 !important;
-}
-[data-composer-card] [data-input-backdrop] {
-  color: #ffffff !important;
-}
-[data-composer-card] [data-input-backdrop] * {
-  text-shadow: none !important;
-  -webkit-text-stroke: 0 !important;
-}
-[data-composer-card] .uV2eYG_hlToken {
-  color: #ffffff !important;
-  background: transparent !important;
-}
-[data-composer-card] .uV2eYG_hint {
-  color: rgba(255, 255, 255, 0.45) !important;
-}
-[data-composer-card] .uV2eYG_scroll {
-  scrollbar-width: none !important;
-}
-[data-composer-card] .uV2eYG_scroll::-webkit-scrollbar {
-  display: none !important;
-  width: 0 !important;
-  height: 0 !important;
-}
-[data-composer-card] textarea,
-[data-composer-card] .uV2eYG_input,
-[data-composer-card] .uV2eYG_mirror,
-[data-composer-card] .uV2eYG_backdrop,
-[data-composer-card] [data-input-backdrop],
-[data-composer-card] [data-input-backdrop] *,
-[data-composer-card] [data-input-mirror] {
   font-weight: 500 !important;
   letter-spacing: 0 !important;
   font-variant-ligatures: none !important;
@@ -748,13 +704,26 @@ body[data-ds-dark-theme] [data-chat-flow] {
 [data-composer-card] button:hover {
   background: rgba(255, 255, 255, 0.2) !important;
 }
-[data-composer-card] [data-input-mirror] {
-  visibility: hidden !important;
+[data-composer-card] [data-input-scroll] {
+  scrollbar-width: none !important;
 }
+[data-composer-card] [data-input-scroll]::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+[data-composer-card] [data-input-scroll] * {
+  text-shadow: none !important;
+  -webkit-text-stroke: 0 !important;
+}
+/* [0.2.3 adaptation / readability fix] 与上方输入卡保持同一套视觉。
+ * 顺带修掉原源码一处笔误：这里原本写作 rgba(37, 58, 125, 00.85) —— 非法
+ * alpha（00.85），整条 background 声明会被 CSS 解析器直接丢弃，所以该规则
+ * 实际什么都没画，席位的子元素在旧版一直是"裸"的。 */
 [data-composer-seat] > * {
-  background: rgba(37, 58, 125, 00.85) !important;
-  backdrop-filter: blur(var(--kimino-card-blur, 0px)) saturate(130%) !important;
-  -webkit-backdrop-filter: blur(var(--kimino-card-blur, 0px)) saturate(130%) !important;
+  background: rgba(30, 48, 108, 0.72) !important;
+  backdrop-filter: blur(var(--kimino-card-blur, 14px)) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(var(--kimino-card-blur, 14px)) saturate(140%) !important;
   border: 1px solid rgba(147, 197, 253, 0.5) !important;
   border-radius: 20px !important;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35) !important;
@@ -815,81 +784,25 @@ div[role="menu"] > div {
   background: rgba(147, 197, 253, 0.2) !important;
   color: #ffffff !important;
 }
-[data-trigger-menu] ._3e4SsG_sectionTitle {
+/* [0.2.3 adaptation] The 0.1.7 ._3e4SsG_* row classes are gone; the palette
+ * rows now share role="option" typography via the token layer above. */
+[data-trigger-menu] [role="option"] [class*="sectionTitle"],
+[data-trigger-menu] [role="option"] [class*="itemDescription"],
+[data-trigger-menu] [role="option"] [class*="itemIcon"] {
   color: #94A3B8 !important;
 }
-[data-trigger-menu] ._3e4SsG_itemIcon {
+[data-trigger-menu] [role="option"] [class*="itemIcon"] {
   color: #BFDBFE !important;
 }
-[data-trigger-menu] ._3e4SsG_itemAlias {
+[data-trigger-menu] [role="option"] [class*="itemAlias"] {
   color: rgba(147, 197, 253, 0.75) !important;
 }
-[data-trigger-menu] ._3e4SsG_itemDescription {
+[data-trigger-menu] [role="option"] [class*="itemDescription"] {
   color: #94A3B8 !important;
 }
-[data-phase="hero"] .pXSMma_fish,
-[data-phase="hero"] .pXSMma_headlineText, [data-phase="hero"] .pXSMma_titleGroup,
-[data-phase="hero"] .pXSMma_previewBadge {
-  display: none !important;
-}
-[data-phase="hero"] .pXSMma_headline {
-  display: block !important;
-  text-align: center !important;
-}
-[data-phase="hero"] .pXSMma_headline::before {
-  content: '' !important;
-  display: inline-block !important;
-  width: min(480px, 82vw) !important;
-  aspect-ratio: 2500 / 630 !important; height: auto !important;
-  background-image: url('/kimino-bg/logo-blue.svg') !important;
-  background-size: contain !important;
-  background-repeat: no-repeat !important;
-  background-position: center !important;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35));
-}
-.hHd-Xa_brand {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  position: relative !important;
-}
-.hHd-Xa_brand svg {
-  display: none !important;
-}
-.hHd-Xa_brand::before {
-  content: '' !important;
-  display: inline-block !important;
-  width: 144px !important;
-  height: 36px !important;
-  background-image: url('/kimino-bg/logo-blue.svg') !important;
-  background-size: contain !important;
-  background-repeat: no-repeat !important;
-  background-position: center center !important;
-  flex: none !important;
-  transform: translateX(10px) !important;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
-}
-.hHd-Xa_brand::after {
-  display: none !important;
-}
-.hHd-Xa_collapsed .hHd-Xa_toggle {
-  position: relative !important;
-}
-.hHd-Xa_collapsed .hHd-Xa_toggle > * {
-  display: none !important;
-}
-.hHd-Xa_collapsed .hHd-Xa_toggle::before {
-  content: '' !important;
-  display: block !important;
-  width: 24px !important;
-  height: 24px !important;
-  flex: none !important;
-  background-image: url('/kimino-bg/logo-letter.svg') !important;
-  background-size: contain !important;
-  background-repeat: no-repeat !important;
-  background-position: center !important;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
-}
+/* [0.2.3 adaptation] Sidebar brand and hero headline logos are now provided
+ * through the official slots (sidebar.brand.mark / conversation.hero.brand.mark,
+ * registered in apply) instead of swapping .hHd-Xa_* / .pXSMma_* hash classes. */
 [data-cordis-panel] {
   position: fixed !important;
   background: rgba(15, 23, 42, 0.92) !important;
@@ -950,7 +863,7 @@ div[role="menu"] > div {
 :root {
   --kg-accent: #93C5FD;
   --kg-accent-border: rgba(147, 197, 253, 0.5);
-  --kg-composer-bg: rgba(37, 58, 125, 0.85);
+  --kg-composer-bg: rgba(30, 48, 108, 0.72);
   --kg-composer-border: rgba(147, 197, 253, 0.45);
   --kg-pop-bg: rgba(15, 23, 42, 0.94);
   --kg-pop-border: rgba(147, 197, 253, 0.35);
@@ -966,35 +879,39 @@ div[role="menu"] > div {
   --kg-sel-color: #0B1220;
 }
 
-/* ── 2 · think / reasoning row (0.1.7 lcKema_) ─────────────────────── */
-.lcKema_root {
+/* ── 2 · think / reasoning row [0.2.3 adaptation] ─────────────────────
+ * The reasoning row root now carries the stable [data-variant="think"]
+ * marker; child pieces are styled structurally via class-substring hooks. */
+[data-variant="think"] {
   background: var(--kg-think-bg) !important;
   border: 1px solid var(--kg-think-border) !important;
   border-radius: 12px !important;
   transition: background 0.2s ease !important;
 }
-.lcKema_root:hover {
+[data-variant="think"]:hover {
   background: var(--kg-think-bg) !important;
   filter: brightness(1.06) !important;
 }
-.lcKema_title {
+[data-variant="think"] [class*="title"] {
   color: #93C5FD !important;
   font-weight: 700 !important;
 }
-.lcKema_summary, .lcKema_summaryText {
+[data-variant="think"] [class*="summary"] {
   color: #BFDBFE !important;
   opacity: 1 !important;
 }
-.lcKema_thinkBody {
+[data-variant="think"] [class*="thinkBody"] {
   color: #DBEAFE !important;
   opacity: 1 !important;
 }
-.lcKema_chevron, .lcKema_leading {
+[data-variant="think"] [class*="chevron"], [data-variant="think"] [class*="leading"] {
   color: var(--kg-accent) !important;
 }
 
-/* ── 3 · scroll-to-bottom button (0.1.7 EvIC1a_toBottom) ───────────── */
-.EvIC1a_toBottom {
+/* ── 3 · scroll-to-bottom button [0.2.3 adaptation] ─────────────────────
+ * The native back-to-bottom button is the only floating labelled button
+ * inside the ChatView root region; scope the tint to it by structure. */
+[data-chat-following-tail] > div > button[aria-label] {
   background: var(--kg-tb-bg) !important;
   border: 1px solid var(--kg-accent-border) !important;
   border-radius: 999px !important;
@@ -1003,9 +920,15 @@ div[role="menu"] > div {
   box-shadow: inset 0 1px 0 var(--kg-hi), 0 6px 18px rgba(0, 0, 0, 0.3) !important;
 }
 
-/* ── 4 · dual-mode glass + edge highlight for composer / seat / popovers */
+/* ── 4 · dual-mode glass + edge highlight for composer / seat / popovers
+ * [0.2.3 readability fix] This layer also carries backdrop-filter: it comes
+ * later in this sheet, so it overrides the earlier declaration of the same
+ * property. Without it the card is a flat fill and the text behind it still
+ * bleeds through as faint shapes. */
 [data-composer-card] {
   background: var(--kg-composer-bg) !important;
+  backdrop-filter: blur(var(--kimino-card-blur, 14px)) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(var(--kimino-card-blur, 14px)) saturate(140%) !important;
   border-color: var(--kg-composer-border) !important;
   box-shadow: inset 0 1px 0 var(--kg-hi) !important;
 }
@@ -1014,6 +937,8 @@ div[role="menu"] > div {
 }
 [data-composer-seat] > * {
   background: var(--kg-composer-bg) !important;
+  backdrop-filter: blur(var(--kimino-card-blur, 14px)) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(var(--kimino-card-blur, 14px)) saturate(140%) !important;
   border-color: var(--kg-composer-border) !important;
   box-shadow: inset 0 1px 0 var(--kg-hi), 0 10px 25px rgba(0, 0, 0, 0.25) !important;
 }
@@ -1039,8 +964,9 @@ div[class*="dropdown-menu"] {
   box-shadow: inset 0 1px 0 var(--kg-hi), 0 0 0 2px var(--kg-focus) !important;
 }
 
-/* ── 6 · user vs assistant bubbles ─────────────────────────────────── */
-.Sixlwa_userRow .Sixlwa_bubble {
+/* ── 6 · user vs assistant bubbles [0.2.3 adaptation] ──────────────────
+ * User bubbles now carry the stable [data-message-bubble] marker. */
+[data-message-bubble] {
   background: var(--kg-user-bubble-bg) !important;
   border: 1px solid var(--kg-user-bubble-border) !important;
 }
@@ -1052,16 +978,18 @@ div[class*="dropdown-menu"] {
 }
 
 /* ── 8 · unified hover transitions ─────────────────────────────────── */
-button, [role="menuitem"], .hHd-Xa_iconButton, .hHd-Xa_trigger {
+button, [role="menuitem"] {
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease !important;
 }
 
-/* ── 9 · comet streak on the hero screen ───────────────────────────── */
-[data-phase="hero"] .pXSMma_body {
+/* ── 9 · comet streak on the hero screen [0.2.3 adaptation] ────────────
+ * Anchored on the hero-phase conversation content region instead of the
+ * 0.1.7 .pXSMma_* hash classes. */
+[data-conversation-content][data-content-phase="hero"] {
   position: relative;
   overflow: hidden;
 }
-[data-phase="hero"] .pXSMma_body::after {
+[data-conversation-content][data-content-phase="hero"]::after {
   content: '';
   position: absolute;
   top: 8%;
@@ -1076,7 +1004,7 @@ button, [role="menuitem"], .hHd-Xa_iconButton, .hHd-Xa_trigger {
   animation: kimino-comet 11s ease-in 2.5s infinite;
   pointer-events: none;
 }
-[data-phase="hero"] .pXSMma_body::before {
+[data-conversation-content][data-content-phase="hero"]::before {
   content: '';
   position: absolute;
   top: 26%;
@@ -1101,7 +1029,7 @@ button, [role="menuitem"], .hHd-Xa_iconButton, .hHd-Xa_trigger {
 @media (prefers-reduced-transparency: reduce) {
   [data-composer-card], [data-composer-seat] > *,
   [data-radix-popper-content-wrapper] > div, div[role="menu"],
-  .lcKema_root, .EvIC1a_toBottom {
+  [data-variant="think"], [data-chat-following-tail] > div > button[aria-label] {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
@@ -1125,88 +1053,87 @@ button, [role="menuitem"], .hHd-Xa_iconButton, .hHd-Xa_trigger {
 }
 
 /* Main-area pages (plugins / schedule / settings ...): dark glass base.
- * Only when the conversation view is NOT mounted. */
-.pI_x6G_centerCol:not(:has(.wSkVaW_root)) {
+ * [0.2.3 adaptation] The center column is now a hash class in every build;
+ * the stable handle is the main.center slot, guarded on the conversation
+ * region ([data-conversation-content]) so the chat screen keeps its
+ * wallpaper. */
+[data-slot="main.center"]:not(:has([data-conversation-content])) {
   background: rgba(10, 16, 30, 0.86) !important;
 }
-/* Schedule panel: same glass, belt-and-braces. */
-.ovHEHG_panel {
+/* Schedule (自动化任务) panel: same glass, belt-and-braces.
+ * [0.2.3 adaptation] anchored on the stable schedule task markers. */
+[data-session-schedule-tasks] {
   background: rgba(15, 23, 42, 0.9) !important;
   border-radius: 14px !important;
 }
 
 /* ── Right sidebar / workspace panels: dark glass readability ──
- * .P3OORG_panel (ui-sidebar-right) is an always-mounted, full-height,
- * right-anchored container whose children hide via visibility when the
- * sidebar is closed — painting the container unconditionally leaves a
- * permanent dark slab over the right side (the "cover" bug). Guard with
- * the official [data-sidebar-right-open] state attribute so the glass
- * shows only while the sidebar is open. */
-.P3OORG_panel[data-sidebar-right-open] {
+ * [0.2.3 adaptation] The right sidebar container is a hash class in every
+ * build; the stable handle is the official [data-sidebar-right-open] state
+ * attribute, which the container itself carries. Guard with it so the glass
+ * shows only while the sidebar is open (avoids the "cover" bug). */
+[data-sidebar-right-open] {
   background: rgba(15, 23, 42, 0.94) !important;
   border: 1px solid rgba(147, 197, 253, 0.18) !important;
   border-radius: 14px !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 10px 30px rgba(0, 0, 0, 0.25) !important;
 }
-/* The workspace files tree (bhn1Oq_root) deliberately carries NO custom
- * rule here — c7f9bfe removed the old 0.88+blur override so the panel
- * rides the token layer (--dsw-alias-bg-layer-*: near-opaque slate),
- * which is the readable look the skin form ships. Do not re-add it. */
-/* Newer builds rename the tree panel host; inert where absent. */
-.nArs4W_editorTreePanel {
-  background: rgba(15, 23, 42, 0.55) !important;
-  border-radius: 10px !important;
-}
+/* [0.2.3 adaptation] The workspace files tree carries no custom rule: the
+ * panel rides the token layer (--dsw-alias-bg-layer-*: near-opaque slate),
+ * which is the readable look the skin form ships. The 0.1.7
+ * .nArs4W_editorTreePanel hash class no longer exists. */
 
-/* ── Deliverables change-summary card (hz8-rW_, "已编辑 N 个文件") ──
+/* ── Deliverables change-summary card [0.2.3 adaptation] ──
  * The official tile recipe branches on body[data-ds-dark-theme]: light
  * mode paints color-mix(neutral-00 50%) — a pure-white square on this
  * theme's forced dark glass (the theme keeps one visual across modes
  * without flipping the dark attribute). Normalize both modes to the
- * dark slate recipe with comet-blue accents. */
-.hz8-rW_header {
+ * dark slate recipe with comet-blue accents. Anchored on the stable
+ * [data-changed-files] marker. */
+[data-changed-files] {
   background: rgba(15, 23, 42, 0.55) !important;
 }
-button.hz8-rW_header:hover:not(:disabled),
-button.hz8-rW_header:focus-visible {
+button[data-changed-files]:hover:not(:disabled),
+button[data-changed-files]:focus-visible {
   background: rgba(15, 23, 42, 0.72) !important;
 }
-.hz8-rW_tile {
+[data-changed-files] [class*="tile"] {
   background: rgba(147, 197, 253, 0.14) !important;
   border: 1px solid rgba(147, 197, 253, 0.28) !important;
 }
-/* ── Deliverables presented-file card (nyYjTG_, the file rows under a
- * message) ── Same leak as hz8-rW: official --deliverable-fill resolves
+/* ── Deliverables presented-file card [0.2.3 adaptation] ──
+ * Same leak as above: official --deliverable-fill resolves
  * to neutral-50 (near-white row) and the icon chip mixes neutral-00 50%
  * (half-white square) in light mode; the theme keeps one dark visual
  * without flipping body[data-ds-dark-theme]. Normalize both modes. */
-.nyYjTG_file {
+[data-presented-file] {
   background: rgba(15, 23, 42, 0.55) !important;
 }
-.nyYjTG_file:hover {
+[data-presented-file]:hover {
   background: rgba(15, 23, 42, 0.72) !important;
 }
-.nyYjTG_fileIcon {
+[data-presented-file] [class*="fileIcon"], [data-presented-file] [class*="icon"] {
   background: rgba(147, 197, 253, 0.14) !important;
   border-color: rgba(147, 197, 253, 0.28) !important;
 }
-/* ── Background-jobs menu (QsffPG_, dsh-client-ui-jobs) ── The surface fill
+/* ── Background-jobs menu [0.2.3 adaptation] ── The surface fill
  * is fixed at the token layer (--dsw-menu-surface-fill override above); what
  * remains here are the row internals. Official CSS backgrounds
  * --dsw-alias-fill-l2 for the live-row wash and the kind chip, but that
  * token is never defined anywhere, so both resolve to transparent — running
- * rows lose their highlight and the chips sit bare. Give them navy glass. */
-.QsffPG_rowLineLive {
+ * rows lose their highlight and the chips sit bare. Give them navy glass.
+ * Rows now carry the stable [data-job-row] marker. */
+[data-job-row] {
   background: rgba(37, 58, 125, 0.32) !important;
 }
-.QsffPG_kind {
+[data-job-row] [class*="kind"] {
   background: rgba(37, 58, 125, 0.42) !important;
 }
-.bhn1Oq_searchInput {
+[data-files-search] input, [data-files-search] [contenteditable] {
   color: #F8FAFC !important;
 }
 /* Document preview panel body: same glass treatment. */
-.Ku8BfW_body {
+[data-textpreview-content], [data-document-markdown] {
   background: rgba(15, 23, 42, 0.88) !important;
   border-radius: 14px !important;
 }
